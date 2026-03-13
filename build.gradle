@@ -35,6 +35,7 @@ dependencies {
     implementation 'io.projectreactor:reactor-core'
     //util
     implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.jsoup:jsoup:1.22.1'
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
     //test
