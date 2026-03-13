@@ -31,18 +31,6 @@ public class CurrencyRateRepository {
                 .one();
     }
 
-    public Mono<Long> updateRate(String code, String sourceId, BigDecimal rate, int expectedVersion) {
-        return databaseClient.sql("UPDATE currency_rates " +
-                        "SET rate = $1, updated_at = NOW(), version = version + 1 " +
-                        "WHERE code = $2 AND source_id = $3 AND version = $4")
-                .bind(0, rate)
-                .bind(1, code)
-                .bind(2, sourceId)
-                .bind(3, expectedVersion)
-                .fetch()
-                .rowsUpdated();
-    }
-
     public Mono<Void> insertRate(CurrencyRate currencyRate) {
         return databaseClient.sql("INSERT INTO currency_rates (code, rate, source_id, updated_at, version) " +
                         "VALUES ($1, $2, $3, NOW(), $4) " +

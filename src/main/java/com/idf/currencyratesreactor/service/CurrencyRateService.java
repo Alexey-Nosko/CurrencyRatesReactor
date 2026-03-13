@@ -16,8 +16,6 @@ public class CurrencyRateService {
 
     private final CurrencyRateRepository repository;
 
-    // Метод для вычисления дельты между курсами
-
     public Mono<BigDecimal> calculateDelta(String code) {
         Mono<CurrencyRate> nbkRate = repository.findByCodeAndSource(code, "NBK");
         Mono<CurrencyRate> xeRate = repository.findByCodeAndSource(code, "XE");
@@ -25,19 +23,4 @@ public class CurrencyRateService {
         return Mono.zip(nbkRate, xeRate, (nbk, xe) -> nbk.getRate().subtract(xe.getRate()));
     }
 
-    // Метод для обновления курса валюты с проверкой версии
-    public Mono<Void> updateCurrencyRate(String code, String sourceId, BigDecimal rate, int expectedVersion) {
-        return repository.updateRate(code, sourceId, rate, expectedVersion)
-                .flatMap(rowsUpdated -> {
-                    if (rowsUpdated == 0) {
-                        return Mono.error(new OptimisticLockException("Version conflict occurred"));
-                    }
-                    return Mono.empty();
-                });
-    }
-
-    // Метод для добавления нового курса в базу данных
-    public Mono<Void> addCurrencyRate(CurrencyRate currencyRate) {
-        return repository.insertRate(currencyRate);
-    }
 }

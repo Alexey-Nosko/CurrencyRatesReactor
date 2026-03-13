@@ -6,7 +6,6 @@ import com.idf.currencyratesreactor.model.CurrencyRate;
 import com.idf.currencyratesreactor.repository.CurrencyRateRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
@@ -23,7 +22,6 @@ public class RatesReactorSyncService {
     private final XeAdapter xeAdapter;
     private final CurrencyRateRepository repository;
     private final CurrencyRateService currencyRateService;
-
 
     public Mono<BigDecimal> syncAndCompare(String code) {
         Mono<BigDecimal> nbkRateMono = nbkAdapter.fetchRate(code)
