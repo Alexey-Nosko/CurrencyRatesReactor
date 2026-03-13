@@ -1,6 +1,6 @@
 package com.idf.currencyratesreactor.adapter;
 
-import lombok.RequiredArgsConstructor;
+import com.idf.currencyratesreactor.dto.NominalRate;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -22,10 +22,6 @@ public class NbkAdapter {
         this.ratesUrl = ratesUrl;
     }
 
-    /**
-     * Возвращает номинал и значение курса для указанного кода валюты.
-     * Предполагается, что на странице есть HTML-таблица, где одна из колонок — код валюты.
-     */
     public Mono<NominalRate> fetchRate(String currencyCode) {
         return Mono.fromCallable(() -> parseRateBlocking(currencyCode))
                 .subscribeOn(Schedulers.boundedElastic());
@@ -36,12 +32,6 @@ public class NbkAdapter {
                 .userAgent("Mozilla/5.0 (compatible; CurrencyRatesReactor/1.0)")
                 .get();
 
-        // На странице НБК строка для USD/KZT выглядит как:
-        // <td class="text-start">1 ДОЛЛАР США</td>
-        // <td>USD / KZT</td>
-        // <td>491.68</td>
-        //
-        // Ищем строку, где в одной из ячеек есть "<CODE> / KZT".
         String pair = currencyCode.toUpperCase() + " / KZT";
         Element row = document.select("tr:has(td:matchesOwn(^" + pair + "$))")
                 .first();
@@ -55,7 +45,6 @@ public class NbkAdapter {
             throw new IllegalStateException("Unexpected NBK row structure for pair: " + pair);
         }
 
-        // Номинал лежит в ячейке вида "1 ДОЛЛАР США"
         String nominalText = cells.get(1).text()
                 .replace('\u00A0', ' ')
                 .trim();
@@ -64,7 +53,6 @@ public class NbkAdapter {
             nominal = BigDecimal.ONE;
         }
 
-        // Курс лежит в следующей ячейке, например "491.68"
         String rateRaw = cells.get(3).text()
                 .replace('\u00A0', ' ')
                 .replace(" ", "")
@@ -100,7 +88,4 @@ public class NbkAdapter {
         }
     }
 
-    public record NominalRate(BigDecimal nominal, BigDecimal value) {
-    }
 }
-

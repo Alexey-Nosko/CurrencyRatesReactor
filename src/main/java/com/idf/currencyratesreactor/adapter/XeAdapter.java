@@ -1,6 +1,5 @@
 package com.idf.currencyratesreactor.adapter;
 
-import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
@@ -21,9 +20,6 @@ public class XeAdapter {
 
     private final String converterUrlTemplate;
 
-    // Пример регэкспа для поиска значения из JSON в <script>-теге
-    private static final Pattern RATE_PATTERN = Pattern.compile("\"midMarketRate\"\\s*:\\s*([0-9.]+)");
-
     public XeAdapter(
             @Value("${xe.converter-url-template}")
             String converterUrlTemplate
@@ -31,9 +27,8 @@ public class XeAdapter {
         this.converterUrlTemplate = converterUrlTemplate;
     }
 
-    /**
-     * Возвращает курс для указанного кода валюты относительно базовой (по шаблону URL).
-     */
+    private static final Pattern RATE_PATTERN = Pattern.compile("\"midMarketRate\"\\s*:\\s*([0-9.]+)");
+
     public Mono<BigDecimal> fetchRate(String currencyCode) {
         return Mono.fromCallable(() -> parseRateBlocking(currencyCode))
                 .subscribeOn(Schedulers.boundedElastic());
@@ -45,13 +40,11 @@ public class XeAdapter {
                 .userAgent("Mozilla/5.0 (compatible; CurrencyRatesReactor/1.0)")
                 .get();
 
-        // 1) Попробуем найти данные в JSON внутри <script> (если структура страницы это позволяет).
         BigDecimal fromScript = extractFromScriptJson(document);
         if (fromScript != null) {
             return fromScript;
         }
 
-        // 2) Основной путь: берём значение из DOM.
         BigDecimal fromDom = extractFromDom(document, currencyCode);
         if (fromDom != null) {
             return fromDom;
@@ -71,7 +64,7 @@ public class XeAdapter {
                     try {
                         return new BigDecimal(raw);
                     } catch (NumberFormatException ignored) {
-                        // пробуем следующий
+
                     }
                 }
             }
@@ -83,7 +76,7 @@ public class XeAdapter {
                 try {
                     return new BigDecimal(raw);
                 } catch (NumberFormatException ignored) {
-                    // пробуем следующий
+
                 }
             }
         }
@@ -91,24 +84,19 @@ public class XeAdapter {
     }
 
     private BigDecimal extractFromDom(Document document, String currencyCode) {
-        // На странице XE для пары USD/KZT выводится строка вида:
-        // <p class="mx-2 text-lg font-semibold text-xe-neutral-1000 md:text-2xl">
-        //     1 USD = 490.977 KZT
-        // </p>
-        //
-        // Ищем такие абзацы и вытаскиваем число после знака "=".
+
         Elements rateElements = document.select("p:matchesOwn(" + currencyCode.toUpperCase() + " = .* KZT)");
         for (Element el : rateElements) {
-            String text = el.text(); // "1 USD = 490.977 KZT"
+            String text = el.text();
 
             String[] parts = text.split("=");
             if (parts.length < 2) {
                 continue;
             }
-            String right = parts[1].trim(); // "490.977 KZT"
+            String right = parts[1].trim();
             int spaceIdx = right.indexOf(' ');
             if (spaceIdx > 0) {
-                right = right.substring(0, spaceIdx); // "490.977"
+                right = right.substring(0, spaceIdx);
             }
 
             String normalized = right
@@ -117,10 +105,9 @@ public class XeAdapter {
             try {
                 return new BigDecimal(normalized);
             } catch (NumberFormatException ignored) {
-                // пробуем следующий элемент
+
             }
         }
         return null;
     }
 }
-
