@@ -28,13 +28,9 @@ repositories {
 dependencies {
     //web
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
-    //jooq
-    implementation 'org.springframework.boot:spring-boot-starter-jooq'
-    jooqGenerator 'org.postgresql:postgresql:42.7.1'
-    //database
-    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
-    implementation 'org.liquibase:liquibase-core'
-    runtimeOnly 'org.postgresql:postgresql'
+    //database (R2DBC)
+    implementation 'org.springframework.boot:spring-boot-starter-data-r2dbc'
+    runtimeOnly 'org.postgresql:r2dbc-postgresql'
     //reactor
     implementation 'io.projectreactor:reactor-core'
     //util
