@@ -16,7 +16,6 @@ public class CurrencyRateRepository {
 
     private final DatabaseClient databaseClient;
 
-    // Метод для получения курса по валюте и источнику
     public Mono<CurrencyRate> findByCodeAndSource(String code, String sourceId) {
         return databaseClient.sql("SELECT code, rate, source_id, updated_at, version " +
                         "FROM currency_rates WHERE code = $1 AND source_id = $2")
@@ -32,7 +31,6 @@ public class CurrencyRateRepository {
                 .one();
     }
 
-    // Метод для обновления курса с оптимистичным блокированием
     public Mono<Long> updateRate(String code, String sourceId, BigDecimal rate, int expectedVersion) {
         return databaseClient.sql("UPDATE currency_rates " +
                         "SET rate = $1, updated_at = NOW(), version = version + 1 " +
@@ -42,19 +40,22 @@ public class CurrencyRateRepository {
                 .bind(2, sourceId)
                 .bind(3, expectedVersion)
                 .fetch()
-                .rowsUpdated(); // Возвращает количество обновленных строк
+                .rowsUpdated();
     }
 
-    // Метод для вставки новой записи
     public Mono<Void> insertRate(CurrencyRate currencyRate) {
         return databaseClient.sql("INSERT INTO currency_rates (code, rate, source_id, updated_at, version) " +
-                        "VALUES ($1, $2, $3, NOW(), $4)")
+                        "VALUES ($1, $2, $3, NOW(), $4) " +
+                        "ON CONFLICT (code, source_id) DO UPDATE SET " +
+                        "rate = EXCLUDED.rate, " +
+                        "updated_at = NOW(), " +
+                        "version = currency_rates.version + 1")
                 .bind(0, currencyRate.getCode())
                 .bind(1, currencyRate.getRate())
                 .bind(2, currencyRate.getSourceId())
                 .bind(3, currencyRate.getVersion())
                 .fetch()
                 .rowsUpdated()
-                .then(); // Возвращает Mono<Void> после выполнения INSERT
+                .then();
     }
 }
