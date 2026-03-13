@@ -5,6 +5,7 @@ import com.idf.currencyratesreactor.model.CurrencyRate;
 import com.idf.currencyratesreactor.repository.CurrencyRateRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
@@ -16,6 +17,7 @@ public class CurrencyRateService {
     private final CurrencyRateRepository repository;
 
     // Метод для вычисления дельты между курсами
+    @Transactional
     public Mono<BigDecimal> calculateDelta(String code) {
         Mono<CurrencyRate> nbkRate = repository.findByCodeAndSource(code, "NBK");
         Mono<CurrencyRate> xeRate = repository.findByCodeAndSource(code, "XE");

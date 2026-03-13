@@ -1,5 +1,6 @@
 package com.idf.currencyratesreactor.adapter;
 
+import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
@@ -18,18 +19,13 @@ import java.util.regex.Pattern;
 @Component
 public class XeAdapter {
 
-    /**
-     * Пример: https://www.xe.com/currencyconverter/convert/?Amount=1&From=USD&To=KZT
-     * Шаблон URL можно задать через application.properties:
-     * xe.converter-url-template=https://www.xe.com/currencyconverter/convert/?Amount=1&From=%s&To=KZT
-     */
     private final String converterUrlTemplate;
 
     // Пример регэкспа для поиска значения из JSON в <script>-теге
     private static final Pattern RATE_PATTERN = Pattern.compile("\"midMarketRate\"\\s*:\\s*([0-9.]+)");
 
     public XeAdapter(
-            @Value("${xe.converter-url-template:https://www.xe.com/currencyconverter/convert/?Amount=1&From=%s&To=KZT}")
+            @Value("${xe.converter-url-template}")
             String converterUrlTemplate
     ) {
         this.converterUrlTemplate = converterUrlTemplate;
@@ -49,15 +45,14 @@ public class XeAdapter {
                 .userAgent("Mozilla/5.0 (compatible; CurrencyRatesReactor/1.0)")
                 .get();
 
-        // 1) Попробуем найти данные в JSON внутри <script>
+        // 1) Попробуем найти данные в JSON внутри <script> (если структура страницы это позволяет).
         BigDecimal fromScript = extractFromScriptJson(document);
         if (fromScript != null) {
             return fromScript;
         }
 
-        // 2) Если не получилось, пробуем взять значение из DOM (динамический контент,
-        //    но иногда сайт отдает его уже "пререндеренным").
-        BigDecimal fromDom = extractFromDom(document);
+        // 2) Основной путь: берём значение из DOM.
+        BigDecimal fromDom = extractFromDom(document, currencyCode);
         if (fromDom != null) {
             return fromDom;
         }
@@ -95,19 +90,30 @@ public class XeAdapter {
         return null;
     }
 
-    private BigDecimal extractFromDom(Document document) {
-        // Пример CSS-селектора: на XE есть элемент вроде
-        // <p class="result__BigRate-sc-1bsijpp-1 ...">448.1234 KZT</p>
-        Elements rateElements = document.select("p[class*=\"result__BigRate\"], span[class*=\"result__BigRate\"]");
+    private BigDecimal extractFromDom(Document document, String currencyCode) {
+        // На странице XE для пары USD/KZT выводится строка вида:
+        // <p class="mx-2 text-lg font-semibold text-xe-neutral-1000 md:text-2xl">
+        //     1 USD = 490.977 KZT
+        // </p>
+        //
+        // Ищем такие абзацы и вытаскиваем число после знака "=".
+        Elements rateElements = document.select("p:matchesOwn(" + currencyCode.toUpperCase() + " = .* KZT)");
         for (Element el : rateElements) {
-            String text = el.text();
-            // Оставляем только число (до первого пробела или валютного кода)
-            String normalized = text.replace('\u00A0', ' ').trim();
-            int spaceIdx = normalized.indexOf(' ');
-            if (spaceIdx > 0) {
-                normalized = normalized.substring(0, spaceIdx);
+            String text = el.text(); // "1 USD = 490.977 KZT"
+
+            String[] parts = text.split("=");
+            if (parts.length < 2) {
+                continue;
             }
-            normalized = normalized.replace(",", "");
+            String right = parts[1].trim(); // "490.977 KZT"
+            int spaceIdx = right.indexOf(' ');
+            if (spaceIdx > 0) {
+                right = right.substring(0, spaceIdx); // "490.977"
+            }
+
+            String normalized = right
+                    .replace('\u00A0', ' ')
+                    .replace(",", "");
             try {
                 return new BigDecimal(normalized);
             } catch (NumberFormatException ignored) {

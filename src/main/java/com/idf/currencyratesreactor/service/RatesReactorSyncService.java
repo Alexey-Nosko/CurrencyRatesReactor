@@ -6,6 +6,7 @@ import com.idf.currencyratesreactor.model.CurrencyRate;
 import com.idf.currencyratesreactor.repository.CurrencyRateRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.function.Tuple2;
@@ -23,19 +24,19 @@ public class RatesReactorSyncService {
     private final NbkAdapter nbkAdapter;
     private final XeAdapter xeAdapter;
     private final CurrencyRateRepository repository;
+    private final CurrencyRateService currencyRateService;
 
-    /**
-     * 1) Параллельно бьём NBK и XE (Flux.zip),
-     * 2) сохраняем оба курса в БД,
-     * 3) возвращаем дельту NBK - XE в реальном времени.
-     */
-    public Mono<BigDecimal> fetchSaveAndDelta(String code) {
-        // NBK: fetch -> normalize по номиналу -> сохранить -> вернуть курс
+    @Transactional
+    public Mono<BigDecimal> syncAndCompare(String code) {
         Mono<BigDecimal> nbkRateMono = nbkAdapter.fetchRate(code)
-                .retryWhen(Retry.backoff(3, Duration.ofSeconds(1))
-                        .maxBackoff(Duration.ofSeconds(10))
-                        .jitter(0.3))
-                .map(nr -> nr.value().divide(nr.nominal())) // нормализация по номиналу
+                .doOnNext(rate -> System.out.println("NBK raw: " + rate))
+                .doOnError(e -> System.out.println("NBK error: " + e.getMessage()))
+                .retryWhen(
+                        Retry.backoff(3, Duration.ofSeconds(1))
+                                .maxBackoff(Duration.ofSeconds(10))
+                                .jitter(0.3)
+                )
+                .map(nr -> nr.value().divide(nr.nominal())) // нормализуем по номиналу
                 .flatMap(rate -> {
                     CurrencyRate entity = new CurrencyRate(
                             code,
@@ -46,14 +47,16 @@ public class RatesReactorSyncService {
                     );
                     return repository.insertRate(entity).thenReturn(rate);
                 })
-                // Если NBK совсем умер — не блокируем XE, просто не будет курса NBK
                 .onErrorResume(ex -> Mono.empty());
 
-        // XE: fetch -> сохранить -> вернуть курс
         Mono<BigDecimal> xeRateMono = xeAdapter.fetchRate(code)
-                .retryWhen(Retry.backoff(3, Duration.ofSeconds(1))
-                        .maxBackoff(Duration.ofSeconds(10))
-                        .jitter(0.3))
+                .doOnNext(rate -> System.out.println("XE raw: " + rate))
+                .doOnError(e -> System.out.println("XE error: " + e.getMessage()))
+                .retryWhen(
+                        Retry.backoff(3, Duration.ofSeconds(1))
+                                .maxBackoff(Duration.ofSeconds(10))
+                                .jitter(0.3)
+                )
                 .flatMap(rate -> {
                     CurrencyRate entity = new CurrencyRate(
                             code,
@@ -66,27 +69,21 @@ public class RatesReactorSyncService {
                 })
                 .onErrorResume(ex -> Mono.empty());
 
-        // Flux.zip — запускаем оба источника параллельно и объединяем результат
-        return Flux.zip(
-                        nbkRateMono.defaultIfEmpty(null),
-                        xeRateMono.defaultIfEmpty(null),
-                        (nbk, xe) -> Tuples.of(nbk, xe)
-                )
-                .next() // получаем единственный Tuple2<NBK, XE>
-                .flatMap(tuple -> calculateDeltaSafe(tuple, code));
-    }
+        return Flux.zip(nbkRateMono,
+                        xeRateMono)
+                .doOnNext(tuple -> System.out.println("ZIPPED: " + tuple))
+                .next()
+                .flatMap(tuple -> {
+                    BigDecimal nbk = tuple.getT1();
+                    BigDecimal xe  = tuple.getT2();
 
-    private Mono<BigDecimal> calculateDeltaSafe(Tuple2<BigDecimal, BigDecimal> tuple, String code) {
-        BigDecimal nbk = tuple.getT1();
-        BigDecimal xe  = tuple.getT2();
+                    if (nbk == null || xe == null) {
+                        return Mono.error(new IllegalStateException(
+                                "Cannot calculate delta: one of sources is unavailable"));
+                    }
 
-        if (nbk == null || xe == null) {
-            // Один из сайтов упал: дельту честно посчитать нельзя
-            // Можно вернуть empty, null или бросить своё исключение — на усмотрение ТЗ
-            return Mono.error(new IllegalStateException(
-                    "Cannot calculate delta for " + code + ": one of sources is unavailable"));
-        }
-
-        return Mono.just(nbk.subtract(xe));
+                    // теперь, когда оба курса лежат в БД, используем уже готовый метод:
+                    return currencyRateService.calculateDelta(code);
+                });
     }
 }
