@@ -17,7 +17,7 @@ public class CurrencyRateService {
     private final CurrencyRateRepository repository;
 
     // Метод для вычисления дельты между курсами
-    @Transactional
+
     public Mono<BigDecimal> calculateDelta(String code) {
         Mono<CurrencyRate> nbkRate = repository.findByCodeAndSource(code, "NBK");
         Mono<CurrencyRate> xeRate = repository.findByCodeAndSource(code, "XE");

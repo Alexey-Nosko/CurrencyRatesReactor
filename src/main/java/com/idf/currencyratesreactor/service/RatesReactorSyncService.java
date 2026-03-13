@@ -9,8 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.util.function.Tuple2;
-import reactor.util.function.Tuples;
 import reactor.util.retry.Retry;
 
 import java.math.BigDecimal;
@@ -26,7 +24,7 @@ public class RatesReactorSyncService {
     private final CurrencyRateRepository repository;
     private final CurrencyRateService currencyRateService;
 
-    @Transactional
+
     public Mono<BigDecimal> syncAndCompare(String code) {
         Mono<BigDecimal> nbkRateMono = nbkAdapter.fetchRate(code)
                 .doOnNext(rate -> System.out.println("NBK raw: " + rate))
@@ -36,7 +34,7 @@ public class RatesReactorSyncService {
                                 .maxBackoff(Duration.ofSeconds(10))
                                 .jitter(0.3)
                 )
-                .map(nr -> nr.value().divide(nr.nominal())) // нормализуем по номиналу
+                .map(nr -> nr.value().divide(nr.nominal()))
                 .flatMap(rate -> {
                     CurrencyRate entity = new CurrencyRate(
                             code,
@@ -82,7 +80,6 @@ public class RatesReactorSyncService {
                                 "Cannot calculate delta: one of sources is unavailable"));
                     }
 
-                    // теперь, когда оба курса лежат в БД, используем уже готовый метод:
                     return currencyRateService.calculateDelta(code);
                 });
     }
