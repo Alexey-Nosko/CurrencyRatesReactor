@@ -1,6 +1,7 @@
 package com.idf.currencyratesreactor.repository;
 
 
+import com.idf.currencyratesreactor.exeption.OptimisticLockException;
 import com.idf.currencyratesreactor.model.CurrencyRate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -37,13 +38,19 @@ public class CurrencyRateRepository {
                         "ON CONFLICT (code, source_id) DO UPDATE SET " +
                         "rate = EXCLUDED.rate, " +
                         "updated_at = NOW(), " +
-                        "version = currency_rates.version + 1")
+                        "version = currency_rates.version + 1 " +
+                        "WHERE currency_rates.version = EXCLUDED.version")
                 .bind(0, currencyRate.getCode())
                 .bind(1, currencyRate.getRate())
                 .bind(2, currencyRate.getSourceId())
                 .bind(3, currencyRate.getVersion())
                 .fetch()
                 .rowsUpdated()
-                .then();
+                .flatMap(rowsUpdated -> {
+                    if (rowsUpdated == 0) {
+                        return Mono.error(new OptimisticLockException("Version conflict occurred"));
+                    }
+                    return Mono.empty();
+                });
     }
 }

@@ -24,6 +24,14 @@ public class RatesReactorSyncService {
     private final CurrencyRateService currencyRateService;
 
     public Mono<BigDecimal> syncAndCompare(String code) {
+        Mono<Integer> nbkVersionMono = repository.findByCodeAndSource(code, "NBK")
+                .map(CurrencyRate::getVersion)
+                .defaultIfEmpty(0);
+
+        Mono<Integer> xeVersionMono = repository.findByCodeAndSource(code, "XE")
+                .map(CurrencyRate::getVersion)
+                .defaultIfEmpty(0);
+
         Mono<BigDecimal> nbkRateMono = nbkAdapter.fetchRate(code)
                 .doOnNext(rate -> System.out.println("NBK raw: " + rate))
                 .doOnError(e -> System.out.println("NBK error: " + e.getMessage()))
@@ -33,16 +41,16 @@ public class RatesReactorSyncService {
                                 .jitter(0.3)
                 )
                 .map(nr -> nr.value().divide(nr.nominal()))
-                .flatMap(rate -> {
+                .flatMap(rate -> nbkVersionMono.flatMap(expectedVersion -> {
                     CurrencyRate entity = new CurrencyRate(
                             code,
                             rate,
                             "NBK",
                             LocalDateTime.now(),
-                            0
+                            expectedVersion
                     );
                     return repository.insertRate(entity).thenReturn(rate);
-                })
+                }))
                 .onErrorResume(ex -> Mono.empty());
 
         Mono<BigDecimal> xeRateMono = xeAdapter.fetchRate(code)
@@ -53,16 +61,16 @@ public class RatesReactorSyncService {
                                 .maxBackoff(Duration.ofSeconds(10))
                                 .jitter(0.3)
                 )
-                .flatMap(rate -> {
+                .flatMap(rate -> xeVersionMono.flatMap(expectedVersion -> {
                     CurrencyRate entity = new CurrencyRate(
                             code,
                             rate,
                             "XE",
                             LocalDateTime.now(),
-                            0
+                            expectedVersion
                     );
                     return repository.insertRate(entity).thenReturn(rate);
-                })
+                }))
                 .onErrorResume(ex -> Mono.empty());
 
         return Flux.zip(nbkRateMono,
