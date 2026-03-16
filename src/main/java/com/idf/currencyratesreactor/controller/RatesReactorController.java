@@ -15,11 +15,6 @@ public class RatesReactorController {
 
     private final RatesReactorSyncService ratesReactorSyncService;
 
-    /**
-     * GET /sync-and-compare?code=USD
-     * 1) Параллельно бьёт NBK и XE, сохраняет курсы в БД,
-     * 2) считает дельту NBK - XE в реальном времени и отдаёт её пользователю.
-     */
     @GetMapping("/sync-and-compare")
     public Mono<BigDecimal> syncAndCompare(@RequestParam("code") String code) {
         return ratesReactorSyncService.syncAndCompare(code);
